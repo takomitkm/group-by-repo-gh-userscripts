@@ -1149,12 +1149,11 @@ function pumpMetaQueue() {
 }
 
 async function fetchRepoInfo(repoName, gen) {
-    let info = await getRepoInfoByApi(repoName);
-    if (info) return info;
     if (isStale(gen)) return null;
-    // Fallback HTML scraping only when the API path failed (rate limit,
-    // renamed/private repo returns valid JSON anyway). Now DOMParser-based.
-    return await getRepoInfoByFetchHtml(repoName);
+    // Stars/language are optional; the unauthenticated REST API is the only
+    // supported source. A repo-page HTML fallback was removed on 2026-12-26
+    // after live checks showed GitHub no longer renders those DOM anchors.
+    return await getRepoInfoByApi(repoName);
 }
 
 function validateRepoApiPayload(data) {
@@ -1186,45 +1185,6 @@ async function getRepoInfoByApi(repoName) {
 
 async function safeJson(response) {
     try { return await response.json(); } catch (e) { l(e); return null; }
-}
-
-// Fallback repo-page parse via DOMParser instead of brittle regexes.
-async function getRepoInfoByFetchHtml(repoName) {
-    try {
-        l(`try to getRepoInfoByFetchHtml: ${repoName}`);
-        const response = await fetchWithTimeout(
-            `https://github.com/${encodeRepoPath(repoName)}`, REPO_META_TIMEOUT_MS);
-        if (!response.ok) return false;
-        const htmlText = await safeText(response);
-        if (!htmlText) return false;
-        const doc = new DOMParser().parseFromString(htmlText, 'text/html');
-
-        let stars = null;
-        const starLink = doc.querySelector('a#repo-stars-counter-star, a[href$="/stargazers"]');
-        if (starLink) {
-            const raw = (starLink.getAttribute('title') || starLink.textContent || '').trim();
-            const parsed = parseCompactCount(raw);
-            if (parsed != null) stars = parsed;
-        }
-        let language = null;
-        for (const langEl of doc.querySelectorAll('a[href*="/search?l="] span, .Text-language span')) {
-            const t = (langEl.textContent || '').trim();
-            if (t && t.length < 40) { language = t; break; }
-        }
-        if (stars === null && !language) return false;
-        return { stars, language: language || undefined };
-    } catch (e) {
-        l(e);
-        return false;
-    }
-}
-
-function parseCompactCount(text) {
-    const t = String(text).replace(/,/g, '').trim();
-    const m = t.match(/^([\d.]+)\s*k$/i);
-    if (m) return Math.round(parseFloat(m[1]) * 1000);
-    const n = parseInt(t, 10);
-    return Number.isFinite(n) ? n : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -1295,8 +1255,7 @@ if (typeof __GBR_TEST_EXPORTS__ !== 'undefined') {
         isSupportThePage, contextKey, compareVersions, checkUpdate, initUI,
         getLangIcon, groupKey, canonicalRepoId, getRepoAnchorId, sidebarLiId,
         fileCounterSpanId, groupCounterId, queueRepoInfo, fetchRepoInfo,
-        getRepoInfoByFetchHtml, initSidePanel,
-        validateRepoApiPayload, mergePageIntoDom, parseCompactCount,
+        initSidePanel, validateRepoApiPayload, mergePageIntoDom,
         state, groupRegistry, repoMetaCache, setProgressText, abortLoading,
         waitForCodeResults, updateContentTableItem,
     });

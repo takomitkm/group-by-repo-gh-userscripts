@@ -68,9 +68,9 @@ their disposition lives here instead:
 ## Known compatibility limitations
 * GitHub code search requires a logged-in browser session; the script itself
   needs no token and adds none. Repository stars/language come from the
-  unauthenticated GitHub REST API when possible (rate-limited by GitHub), with a
-  best-effort repo-page fallback; metadata display is optional and never blocks
-  grouping.
+  unauthenticated GitHub REST API; when GitHub rate-limits it, `⭐ ?` is shown
+  and grouping continues unaffected. A repo-page HTML fallback was removed
+  because GitHub no longer renders those DOM anchors.
 * The per-repository language icon set is the small original mapping (JS,
   Python, Java, Go, Ruby, TS, C, C++, C#, PHP, Shell, Dart, Rust, Kotlin,
   Swift); other languages show their name without an icon.
@@ -81,6 +81,11 @@ their disposition lives here instead:
   bundle; a future GitHub redesign can still break them. The DOM adapter is
   isolated in one section of `index.user.js` so variants can be added quickly
   (see `tests/fixtures/`).
+* `filter-by-topic.user.js` is an untouched legacy script from the original
+  repository: its `@match` targets the old AfterShip org repositories layout
+  (`#org-repositories`, `#sort-options`, `?topic=`), which GitHub has since
+  replaced. It is kept only for historical compatibility and is not part of
+  the maintained code-search grouping functionality.
 
 ## Development / tests
 Pure-DOM tests run under Deno (no repo dependencies are installed):

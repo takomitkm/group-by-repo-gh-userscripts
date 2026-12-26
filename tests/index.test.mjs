@@ -499,42 +499,37 @@ Deno.test('metadata cache deduplicates requests', async () => {
     assert(a === b);
 });
 
-Deno.test('HTTP error status: no JSON parse; fallback HTML path used', async () => {
-    let htmlCalled = false;
+Deno.test('HTTP error status: no JSON parse, no HTML fallback request', async () => {
+    let pageHit = false;
     const env = makeEnv(fixture(CURRENT), {
         fetchImpl: stubFetch({
             'api.github.com': response({ ok: false, status: 403, body: 'rate limited' }),
-            'github.com/private/repo': () => {
-                htmlCalled = true;
-                return response({
-                    ok: true,
-                    body: '<a id="repo-stars-counter-star" title="1,234">1.2k</a><a href="/x/search?l=go"><span>Go</span></a>',
-                });
-            },
+            'github.com/private/repo': () => { pageHit = true; throw new Error('should not be called'); },
         }),
     });
     env.loadScript();
     const info = await env.drive(env.api.fetchRepoInfo('private/repo', env.api.state.generation));
-    assert(htmlCalled, 'fallback used when API failed');
-    assert(info && info.stars === 1234 && info.language === 'Go', JSON.stringify(info));
+    assert(!pageHit, 'dead HTML fallback not invoked');
+    assert(info === false, 'API failure degrades gracefully');
 });
 
-Deno.test('API error payload rejected; fallback still tried', async () => {
-    let htmlCalled = false;
+Deno.test('API error payload rejected; no HTML fallback request', async () => {
+    let pageHit = false;
     const env = makeEnv(fixture(CURRENT), {
         fetchImpl: stubFetch({
             'api.github.com': response({ ok: true, json: { message: 'Not Found' } }),
-            'github.com/gone/repo': () => { htmlCalled = true; return response({ ok: false, status: 404, body: '' }); },
+            'github.com/gone/repo': () => { pageHit = true; throw new Error('should not be called'); },
         }),
     });
     env.loadScript();
     const info = await env.drive(env.api.fetchRepoInfo('gone/repo', env.api.state.generation));
-    assert(htmlCalled && (info === false || info === null), 'private/deleted repo handled gracefully');
+    assert(!pageHit, 'dead HTML fallback not invoked');
+    assert(info === false, 'private/deleted repo handled gracefully');
 });
 
 Deno.test('metadata failure never rejects and never blocks grouping', async () => {
     const env = makeEnv(fixture(CURRENT), {
-        fetchImpl: stubFetch({ 'api.github.com': () => { throw new Error('offline'); }, 'github.com/facebook': () => { throw new Error('offline'); } }),
+        fetchImpl: stubFetch({ 'api.github.com': () => { throw new Error('offline'); } }),
     });
     env.loadScript();
     const info = await env.drive(env.api.queueRepoInfo('facebook/react'));
@@ -570,18 +565,6 @@ Deno.test('metadata concurrency bounded at 4', async () => {
     };
     await Promise.all([...Array(10)].map((_, i) => env.api.queueRepoInfo(`o${i}/r${i}`)));
     assert(maxInFlight <= 4, `bounded at 4, saw ${maxInFlight}`);
-});
-
-Deno.test('repo page HTML fallback uses DOMParser not regex', async () => {
-    const env = makeEnv(fixture(CURRENT), { fetchImpl: stubFetch({}) });
-    env.loadScript();
-    env.fetchImpl = async () => response({
-        ok: true,
-        body: `<html><body><a id="repo-stars-counter-star" title="2,449,032">★</a>
-               <a href="/owner/repo/search?l=typescript"><span>TypeScript</span></a></body></html>`,
-    });
-    const info = await env.drive(env.api.getRepoInfoByFetchHtml('owner/repo'));
-    assert(info && info.stars === 2449032 && info.language === 'TypeScript', JSON.stringify(info));
 });
 
 // ---------------------------------------------------------------------------
