@@ -6,10 +6,10 @@
 // @author       foamzou
 // @match        https://github.com/search?*
 // @grant        none
-// @homepageURL  https://github.com/takomitkm/group-by-repo-on-github-Userscripts
-// @supportURL   https://github.com/takomitkm/group-by-repo-on-github-Userscripts/issues
-// @updateURL    https://raw.githubusercontent.com/takomitkm/group-by-repo-on-github-Userscripts/main/index.user.js
-// @downloadURL  https://raw.githubusercontent.com/takomitkm/group-by-repo-on-github-Userscripts/main/index.user.js
+// @homepageURL  https://github.com/takomitkm/group-by-repo-gh-userscripts
+// @supportURL   https://github.com/takomitkm/group-by-repo-gh-userscripts/issues
+// @updateURL    https://raw.githubusercontent.com/takomitkm/group-by-repo-gh-userscripts/main/index.user.js
+// @downloadURL  https://raw.githubusercontent.com/takomitkm/group-by-repo-gh-userscripts/main/index.user.js
 // ==/UserScript==
 'use strict';
 
@@ -20,8 +20,8 @@ const ContentTableUlNodeId = 'contentTableUl';
 const BtnGroupById = 'btnGroupBy';
 // Keep SCRIPT_VERSION in sync with the @version metadata above.
 const SCRIPT_VERSION = '0.3.1';
-const UPDATE_CHECK_URL = 'https://raw.githubusercontent.com/takomitkm/group-by-repo-on-github-Userscripts/main/index.user.js';
-const RAW_FILE_BASE = 'https://raw.githubusercontent.com/takomitkm/group-by-repo-on-github-Userscripts/main/';
+const UPDATE_CHECK_URL = 'https://raw.githubusercontent.com/takomitkm/group-by-repo-gh-userscripts/main/index.user.js';
+const RAW_FILE_BASE = 'https://raw.githubusercontent.com/takomitkm/group-by-repo-gh-userscripts/main/';
 
 const debug = false;
 
@@ -258,7 +258,7 @@ function getLangIcon(lang) {
         return null;
     }
     const url = RAW_FILE_BASE + 'lang-icon/' + slug + '.png';
-    if (!/^https:\/\/raw\.githubusercontent\.com\/takomitkm\/group-by-repo-on-github-Userscripts\/main\/lang-icon\/[a-z0-9._-]+\.png$/.test(url)) {
+    if (!/^https:\/\/raw\.githubusercontent\.com\/takomitkm\/group-by-repo-gh-userscripts\/main\/lang-icon\/[a-z0-9._-]+\.png$/.test(url)) {
         return null;
     }
     return url;

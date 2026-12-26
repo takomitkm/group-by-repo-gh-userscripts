@@ -574,7 +574,7 @@ Deno.test('language icons use the fork raw base only', () => {
     const env = makeEnv(fixture(CURRENT), { fetchImpl: stubFetch({}) });
     env.loadScript();
     const url = env.api.getLangIcon('JavaScript');
-    assert(url === 'https://raw.githubusercontent.com/takomitkm/group-by-repo-on-github-Userscripts/main/lang-icon/js.png');
+    assert(url === 'https://raw.githubusercontent.com/takomitkm/group-by-repo-gh-userscripts/main/lang-icon/js.png');
     assert(env.api.getLangIcon('brainfuck') === null);
     assert(env.api.getLangIcon(null) === null);
 });

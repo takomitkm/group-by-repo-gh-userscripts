@@ -1,4 +1,4 @@
-# group-by-repo-on-github-Userscripts
+# group-by-repo-gh-userscripts
 This is the script of tampermonkey. Before using it, please make sure you have <a href="https://www.tampermonkey.net/" target="_blank">installed</a>
 
 When you search code using github, this script can help you group by repo
@@ -10,11 +10,11 @@ When you search code using github, this script can help you group by repo
 > canonical source for installation, updates, assets, and issue tracking going forward.
 
 ## Install
-Click the <a href="https://raw.githubusercontent.com/takomitkm/group-by-repo-on-github-Userscripts/main/index.user.js" target="_blank">link</a> to install
+Click the <a href="https://raw.githubusercontent.com/takomitkm/group-by-repo-gh-userscripts/main/index.user.js" target="_blank">link</a> to install
 
 ## Maintenance & Issues
 This fork is the canonical place for ongoing maintenance.
-Report issues here: <a href="https://github.com/takomitkm/group-by-repo-on-github-Userscripts/issues" target="_blank">takomitkm/group-by-repo-on-github-Userscripts/issues</a>
+Report issues here: <a href="https://github.com/takomitkm/group-by-repo-gh-userscripts/issues" target="_blank">takomitkm/group-by-repo-gh-userscripts/issues</a>
 
 ### Disposition of the upstream tracker
 The upstream repository [foamzou/group-by-repo-on-github](https://github.com/foamzou/group-by-repo-on-github)
