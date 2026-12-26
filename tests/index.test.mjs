@@ -9,7 +9,6 @@ import { makeEnv, fixture, response, scriptSource } from './harness.mjs';
 
 const CURRENT = 'current-code-search.html';
 const CURRENT2 = 'current-code-search-page2.html';
-const LEGACY = 'legacy-code-search.html';
 const EMPTY = 'current-empty.html';
 const COLLISION = 'collision-code-search.html';
 
@@ -645,25 +644,6 @@ Deno.test('grouping failure leaves original results accessible', async () => {
     assert(env.document.querySelector('[data-testid="results-list"] .codeResultWrapper__x'), 'original card intact');
     const notice = env.document.getElementById('gbrNotice');
     assert(notice && /left intact/.test(notice.textContent), notice && notice.textContent);
-});
-
-// ---------------------------------------------------------------------------
-// Legacy bootstrap variant
-// ---------------------------------------------------------------------------
-Deno.test('legacy pagination count read before grouping (3 pages)', () => {
-    const env = makeEnv(fixture(LEGACY), { fetchImpl: stubFetch({}) });
-    env.loadScript();
-    const variant = env.api.activeVariant(env.document);
-    assert(variant.name === 'legacy-bootstrap');
-    assert(env.api.getPageTotalCount(variant) === 3);
-});
-
-Deno.test('legacy bootstrap page parses and groups', async () => {
-    const env = makeEnv(fixture(LEGACY), { fetchImpl: stubFetch({ 'api.github.com': okMeta }) });
-    env.loadScript();
-    await env.drive(env.api.startGroupByRepo(env.api.state.generation));
-    const groups = env.document.getElementById('gbrGroups').children;
-    assert(groups.length === 2);
 });
 
 // ---------------------------------------------------------------------------

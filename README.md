@@ -12,9 +12,6 @@ When you search code using github, this script can help you group by repo
 ## Install
 Click the <a href="https://raw.githubusercontent.com/takomitkm/group-by-repo-on-github/main/index.user.js" target="_blank">link</a> to install
 
-The optional topic-filter script installs from
-<a href="https://raw.githubusercontent.com/takomitkm/group-by-repo-on-github/main/filter-by-topic.user.js" target="_blank">filter-by-topic.user.js</a>
-
 ## Maintenance & Issues
 This fork is the canonical place for ongoing maintenance.
 Report issues here: <a href="https://github.com/takomitkm/group-by-repo-on-github/issues" target="_blank">takomitkm/group-by-repo-on-github/issues</a>
@@ -47,9 +44,12 @@ their disposition lives here instead:
     <img src="./snapshot/1-2-1.png" />
 
 ## Supported behavior (as of v0.3.0)
-* Works on GitHub **code** search result pages (`github.com/search?q=...&type=code`).
-  The script targets GitHub's current React search UI and also keeps a fallback for
-  the pre-2023 layout it was originally written against.
+* Works on GitHub **code** search result pages (`github.com/search?q=...&type=code`)
+  using GitHub's current React search UI. Support for the pre-2023 Bootstrap
+  layout was removed on 2026-12-26: GitHub rolled out the new code search in
+  2023 (GA 2023-05-08) and offers no legacy UI toggle, feature flag, or URL
+  parameter on github.com; the old selectors no longer appear in live pages
+  or GitHub's shipped search bundle.
 * Grouping preserves GitHub's native result ordering: repositories appear in the
   order of their first result, files keep their rank inside each repository group.
   (Sorting by stars/forks is not implemented — use GitHub's native sort.)
@@ -81,11 +81,14 @@ their disposition lives here instead:
   bundle; a future GitHub redesign can still break them. The DOM adapter is
   isolated in one section of `index.user.js` so variants can be added quickly
   (see `tests/fixtures/`).
-* `filter-by-topic.user.js` is an untouched legacy script from the original
-  repository: its `@match` targets the old AfterShip org repositories layout
-  (`#org-repositories`, `#sort-options`, `?topic=`), which GitHub has since
-  replaced. It is kept only for historical compatibility and is not part of
-  the maintained code-search grouping functionality.
+* `filter-by-topic.user.js` was removed on 2026-12-26: its `@match` targeted
+  the old AfterShip org repositories layout (`#org-repositories`,
+  `#sort-options`, `?topic=`), which GitHub replaced with a new Listview
+  component and `query=` filtering (introduced as a feature preview on
+  2023-12-06, now the only view; `?topic=` has no compatibility shim). The
+  original script is preserved in the upstream
+  [foamzou/group-by-repo-on-github](https://github.com/foamzou/group-by-repo-on-github)
+  archive for historical reference.
 
 ## Development / tests
 Pure-DOM tests run under Deno (no repo dependencies are installed):

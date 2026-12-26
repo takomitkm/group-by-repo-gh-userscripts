@@ -77,10 +77,11 @@ function isStale(gen) {
 // ---------------------------------------------------------------------------
 // DOM adapter layer
 //
-// All knowledge about GitHub search page markup lives here (plus extractItem
-// below). Variants are tried in order; each has an explicit detect(). No
-// positional guessing without validation outside the legacy variant (whose
-// markup is frozen history).
+// All knowledge about GitHub's current React search page markup lives here
+// (plus extractItem below), with explicit detection and structural fallbacks.
+// The pre-2023 Bootstrap layout was removed on 2026-12-26 after verifying no
+// legacy entry point remains on github.com: live anonymous pages and GitHub's
+// shipped blackbird-search bundle contain none of the old selectors.
 //
 // Verification status of each selector (recorded 2026-12-26):
 //  - VERIFIED: confirmed against GitHub's first-party blackbird-search React
@@ -88,7 +89,6 @@ function isStale(gen) {
 //    SSR HTML of the same app shell (repositories/issues pages). The code
 //    type itself is login-gated for anonymous HTML, but the bundle is the
 //    exact code that renders it.
-//  - LEGACY: selectors the 2020-era script relied on, kept as fallback.
 // ---------------------------------------------------------------------------
 const variants = [
     {
@@ -149,44 +149,6 @@ const variants = [
             if (!container) return false;
             return container.querySelectorAll('a[href*="/blob/"]').length === 0 &&
                 !doc.querySelector('nav[aria-label="Pagination"]');
-        },
-    },
-    {
-        // Pre-2023 Bootstrap search UI (the markup the original script was
-        // written against; selectors LEGACY = verified historically, kept as
-        // fallback).
-        name: 'legacy-bootstrap',
-        detect(doc) {
-            return Boolean(doc.querySelector('.codesearch-results'));
-        },
-        container(doc) {
-            return doc.getElementById('code_search_results');
-        },
-        items(doc) {
-            const list = doc.querySelector('ul.code-list') || doc.querySelector('.code-list');
-            return list ? [...list.querySelectorAll('.code-list-item')] : [];
-        },
-        toolbar(doc) {
-            const h3s = doc.querySelectorAll('h3'); // LEGACY positional rule, old UI only
-            if (h3s.length >= 2 && h3s[1].parentNode) return h3s[1].parentNode;
-            return doc.querySelector('.codesearch-results') || null;
-        },
-        pagination(doc) {
-            return doc.querySelector('.paginate-container') || doc.querySelector('.pagination');
-        },
-        mount(doc, container, node) {
-            if (container) {
-                container.appendChild(node);
-                return true;
-            }
-            return false;
-        },
-        skeleton() {
-            return null;
-        },
-        emptyNotice(doc) {
-            return Boolean(doc.querySelector('.codesearch-results')) &&
-                !doc.querySelector('ul.code-list, .code-list');
         },
     },
 ];
@@ -549,35 +511,17 @@ function initUI() {
 // ---------------------------------------------------------------------------
 // Result item parsing (validated, error-isolated)
 // ---------------------------------------------------------------------------
-// Returns { repoName } or null. Repository identity comes from the repo
-// heading/hovercard link, the verified file-link URL structure, or the legacy
-// secondary link — never from file-path segments alone, so repo links and
-// file links cannot be confused.
+// Returns { repoName } or null. Repository identity comes from the verified
+// file-link URL structure ("/owner/repo/blob/<sha>/<path>"), never from file
+// path segments alone, so repo links and file links cannot be confused.
 function extractItem(item) {
     try {
-        // Current UI (VERIFIED): the primary file link carries
-        // data-testid="link-to-search-result" with href
-        // "/owner/repo/blob/<sha>/<path>". Derive repo from the URL
-        // structure — the only contract the bundle guarantees.
         const fileA = item.querySelector('[data-testid="link-to-search-result"]') ||
             item.querySelector('a[href*="/blob/"]');
-        // Explicit repo link (legacy hovercard markup or heading anchor).
-        const repoLink = item.querySelector('a[data-hovercard-type="repository"]');
-        if (repoLink) {
-            const repoName = repoLink.textContent.trim().replace(/^\/+|\/+$/g, '');
-            if (repoName.includes('/')) return { repoName };
-        }
-        const sec = item.querySelector('.Link--secondary'); // LEGACY variant
-        if (sec && sec.textContent.trim()) {
-            const repoName = sec.textContent.trim().replace(/^\/+|\/+$/g, '');
-            if (repoName.includes('/')) return { repoName };
-        }
-        if (fileA) {
-            const href = fileA.getAttribute('href') || '';
-            const m = href.match(/^\/([^/]+\/[^/]+)\/(?:blob|tree)\//);
-            if (m) return { repoName: m[1] };
-        }
-        return null;
+        if (!fileA) return null;
+        const href = fileA.getAttribute('href') || '';
+        const m = href.match(/^\/([^/]+\/[^/]+)\/(?:blob|tree)\//);
+        return m ? { repoName: m[1] } : null;
     } catch (e) {
         l(e);
         return null;
@@ -668,7 +612,6 @@ async function startGroupByRepo(gen) {
             showNotice(`${unparsedCount} result(s) could not be parsed and were left unchanged above`);
         }
 
-        applyLayoutTweaks();
         initSidePanel();
 
         // version hint + per-repo metadata flow through the side panel
@@ -732,29 +675,9 @@ function encodeRepoPath(repoName) {
     return String(repoName).split('/').map(s => encodeURIComponent(s)).join('/');
 }
 
-function applyLayoutTweaks() {
-    // Preserve the original full-width layout behavior where its legacy
-    // targets exist; all guarded so the new UI simply skips them.
-    try {
-        const outer = document.querySelector('.container-lg');
-        if (outer) outer.style = 'max-width: 100%';
-        const res = document.querySelector('.codesearch-results');
-        if (res) {
-            if (res.className.includes('col-md-9')) {
-                res.className = res.className.replace('col-md-9', 'col-md-7');
-            }
-            const left = res.previousElementSibling;
-            if (left && left.className.includes('col-md-3')) {
-                left.className = left.className.replace('col-md-3', 'col-md-2');
-            }
-        }
-    } catch (e) { l(e); }
-}
-
 function removeSourcePagination(variant) {
-    // Old pagination links reload the whole SPA page and lose the grouping.
+    // In-SPA pagination links reload the whole page and lose the grouping.
     try {
-        removeElementsByClass('paginate-container');
         const nav = variant.pagination(document);
         if (nav && nav.parentNode) nav.parentNode.removeChild(nav);
     } catch (e) { l(e); }
@@ -918,15 +841,6 @@ function getPageTotalCount(variant) {
             if (Number.isFinite(n) && n > max) max = n;
         }
         if (max >= 1) return max;
-        // legacy fallback (original rule, now validated): second-to-last link
-        const legacy = document.querySelector('.pagination');
-        if (legacy) {
-            const list = legacy.querySelectorAll('a');
-            if (list.length >= 2) {
-                const n = parseInt(list[list.length - 2].textContent, 10);
-                if (Number.isFinite(n) && n >= 1) return n;
-            }
-        }
         return 1;
     } catch (e) {
         l(e);
@@ -1227,14 +1141,6 @@ function collapseAll() {
     const els = document.querySelectorAll('.details-node');
     for (let i = 0; i < els.length; i++) {
         els[i].removeAttribute('open');
-    }
-}
-
-function removeElementsByClass(className) {
-    // querySelectorAll-based (no live-collection while-loop dependence)
-    const nodes = document.querySelectorAll('*.' + className);
-    for (const n of nodes) {
-        try { n.parentNode.removeChild(n); } catch (e) { l(e); }
     }
 }
 
