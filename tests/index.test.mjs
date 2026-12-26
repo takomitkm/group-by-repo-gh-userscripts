@@ -11,6 +11,7 @@ const CURRENT = 'current-code-search.html';
 const CURRENT2 = 'current-code-search-page2.html';
 const EMPTY = 'current-empty.html';
 const COLLISION = 'collision-code-search.html';
+const LIVE = 'live-loggedin-code-search.html';
 
 const okMeta = (stars = 100, language = 'JavaScript') =>
     response({ ok: true, json: { stargazers_count: stars, language } });
@@ -644,6 +645,40 @@ Deno.test('grouping failure leaves original results accessible', async () => {
     assert(env.document.querySelector('[data-testid="results-list"] .codeResultWrapper__x'), 'original card intact');
     const notice = env.document.getElementById('gbrNotice');
     assert(notice && /left intact/.test(notice.textContent), notice && notice.textContent);
+});
+
+// ---------------------------------------------------------------------------
+// Live logged-in DOM (captured 2026-12-26 from real GitHub code search)
+// ---------------------------------------------------------------------------
+Deno.test('live logged-in DOM: every code result parsed, duplicateInfoBar skipped', () => {
+    const env = makeEnv(fixture(LIVE), { fetchImpl: stubFetch({}) });
+    env.loadScript();
+    const v = env.api.activeVariant(env.document);
+    assert(v && v.name === 'react-search-2023');
+    const items = v.items(env.document, v.container(env.document));
+    assert(items.length === 33, `expected 33 real code results, got ${items.length}`);
+    const parsed = items.map(it => env.api.extractItem(it));
+    assert(parsed.every(p => p && /^[^/]+\/[^/]+$/.test(p.repoName)), 'all 33 parsed to owner/repo');
+    assert(parsed[0].repoName === 'neroneroffy/react-music-player', parsed[0]);
+    assert(!items.some(it => /duplicateInfoBar/.test(it.className || '')), 'info bar excluded');
+});
+
+Deno.test('live logged-in DOM: transactional grouping preserves first-appearance order', async () => {
+    const env = makeEnv(fixture(LIVE), { fetchImpl: stubFetch({ 'api.github.com': okMeta }) });
+    env.loadScript();
+    await env.drive(env.api.startGroupByRepo(env.api.state.generation));
+    const groups = env.document.getElementById('gbrGroups').children;
+    assert(groups.length === 33, '33 distinct repos -> 33 groups');
+    const first = groups[0].textContent;
+    assert(first.includes('neroneroffy/react-music-player'), 'first group = first search result');
+    const second = groups[1].textContent;
+    assert(second.includes('zhtx8090/react-music-player'), 'second group = second search result');
+    const totalFiles = env.document.querySelectorAll('#gbrGroups .gbr-file-item').length;
+    assert(totalFiles === 33, `all results represented, got ${totalFiles}`);
+    // sidebar anchors resolve to the correct groups
+    for (const a of env.document.querySelectorAll('#contentTableUl a[href^="#"]')) {
+        assert(env.document.getElementById(a.getAttribute('href').slice(1)), 'anchor exists');
+    }
 });
 
 // ---------------------------------------------------------------------------

@@ -103,13 +103,13 @@ const variants = [
         },
         items(doc, container) {
             if (!container) return [];
-            // VERIFIED: each code result is a direct child div with a
-            // codeResultWrapper-prefixed CSS-module class. The first child
-            // can be a non-result duplicateInfoBar, so match by class.
-            const cards = container.querySelectorAll(':scope > div[class*="codeResultWrapper"]');
+            // VERIFIED: each code result is a div with a codeResultWrapper-
+            // prefixed CSS-module class. GitHub can nest "duplicate files"
+            // cards inside another result, so collect all matching wrappers
+            // in document order (fallback: direct div children with a blob
+            // link, excluding the non-result duplicateInfoBar).
+            const cards = container.querySelectorAll('div[class*="codeResultWrapper"]');
             if (cards && cards.length) return [...cards];
-            // Structural fallback (still validated): direct div children that
-            // contain a blob link, excluding known non-result bars.
             return [...container.children].filter(node =>
                 node.tagName === 'DIV' &&
                 !/duplicateInfoBar/i.test(node.className || '') &&
