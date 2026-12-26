@@ -1,18 +1,22 @@
 // ==UserScript==
 // @name         Group by repo on github
 // @namespace    https://github.com/foamzou/group-by-repo-on-github
-// @version      0.2.6
+// @version      0.2.7
 // @description  When you search code using github, this script can help you group by repo
 // @author       foamzou
 // @match        https://github.com/search?*
 // @grant        none
-// @updateURL    https://github.com/foamzou/group-by-repo-on-github/raw/main/index.user.js
-// @downloadURL  https://github.com/foamzou/group-by-repo-on-github/raw/main/index.user.js
+// @homepageURL  https://github.com/takomitkm/group-by-repo-on-github
+// @supportURL   https://github.com/takomitkm/group-by-repo-on-github/issues
+// @updateURL    https://raw.githubusercontent.com/takomitkm/group-by-repo-on-github/main/index.user.js
+// @downloadURL  https://raw.githubusercontent.com/takomitkm/group-by-repo-on-github/main/index.user.js
 // ==/UserScript==
 let pageCount = 0;
 const ContentTableUlNodeId = 'contentTableUl';
 const BtnGroupById = 'btnGroupBy';
-const versionCodeText = "versionCode4";
+// Keep SCRIPT_VERSION in sync with the @version metadata above.
+const SCRIPT_VERSION = '0.2.7';
+const UPDATE_CHECK_URL = 'https://raw.githubusercontent.com/takomitkm/group-by-repo-on-github/main/index.user.js';
 
 let shouldLoading = true;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -24,26 +28,51 @@ const debug = false;
 })();
 
 async function checkUpdate() {
-    const coreTextRes = await fetch("https://github.com/foamzou/group-by-repo-on-github/blob/main/index.user.js");
-    const coreText = await coreTextRes.text();
-    const latestCodeText = coreText.match(/versionCode(\d+)/);
-    const currentCode = versionCodeText.replace('versionCode', '');
+    // NOTE: Tampermonkey's native @updateURL mechanism covers auto-updates for
+    // installs done from the fork. This in-page check is kept (not removed) so
+    // users whose manager never auto-checks still get the red banner.
+    // It is intentionally fail-silent: any error leaves the banner hidden.
+    try {
+        const coreTextRes = await fetch(UPDATE_CHECK_URL, { cache: 'no-store' });
+        if (!coreTextRes.ok) {
+            l(`update check failed: HTTP ${coreTextRes.status}`);
+            return;
+        }
+        const coreText = await coreTextRes.text();
+        const latestVersionMatch = coreText.match(/^\/\/\s*@version\s+(\S+)/m);
+        if (!latestVersionMatch) {
+            l('update check: latest @version not found in remote script');
+            return;
+        }
+        const latestVersion = latestVersionMatch[1];
+        l(`latest version(${latestVersion}), current version is ${SCRIPT_VERSION}`);
+        if (compareVersions(SCRIPT_VERSION, latestVersion) >= 0) {
+            return;
+        }
 
-    if (!latestCodeText || !latestCodeText[1]) {
-        l('parse latest code failed')
-        return;
+        // tips has new version
+        l(`need to upgrade to the latest version`);
+        document.getElementById('checkUpdate').setAttribute('style', "display:block")
+    } catch (e) {
+        // network error / malformed response: do not notify
+        l(e);
     }
+}
 
-    const latestCode = latestCodeText[1];
-
-    l(`latest version(${latestCode}), current code is ${currentCode}`)
-    if (currentCode >= latestCode) {
-        return;
+// Compares dotted numeric versions (e.g. "0.2.9" < "0.2.10").
+// Returns -1 if a < b, 0 if equal, 1 if a > b.
+function compareVersions(a, b) {
+    const pa = String(a).split('.');
+    const pb = String(b).split('.');
+    const len = Math.max(pa.length, pb.length);
+    for (let i = 0; i < len; i++) {
+        const na = parseInt(pa[i], 10) || 0;
+        const nb = parseInt(pb[i], 10) || 0;
+        if (na !== nb) {
+            return na < nb ? -1 : 1;
+        }
     }
-
-    // tips has new version
-    l(`need to upgrade to the latest version`);
-    document.getElementById('checkUpdate').setAttribute('style', "display:block")
+    return 0;
 }
 
 function isSupportThePage() {
@@ -137,7 +166,7 @@ function startGroupByRepo() {
         const toolBoxNode = document.createElement('div');
         toolBoxNode.id = 'toolBoxNode';
         toolBoxNode.innerHTML = `
-            <div id="checkUpdate" style="display: none;"><a style="color: red" href="https://github.com/foamzou/group-by-repo-on-github/raw/main/index.user.js" target="_blank">The plugin have a new version. Click me upgrade!!</a></div>
+            <div id="checkUpdate" style="display: none;"><a style="color: red" href="https://raw.githubusercontent.com/takomitkm/group-by-repo-on-github/main/index.user.js" target="_blank">The plugin have a new version. Click me upgrade!!</a></div>
 
             <div style="height: 30px;">
                 <div id="loadTextNode" style="text-align: center;width: 200px;float:left;line-height: 30px;">Load 1/1 Page</div>
@@ -469,7 +498,7 @@ function getLangIcon(lang) {
         kotlin: 'kotlin',
         swift: 'swift',
     };
-    return config[lang] ? `https://raw.githubusercontent.com/foamzou/group-by-repo-on-github/main/lang-icon/${config[lang]}.png` : false;
+    return config[lang] ? `https://raw.githubusercontent.com/takomitkm/group-by-repo-on-github/main/lang-icon/${config[lang]}.png` : false;
 }
 
 

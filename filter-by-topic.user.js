@@ -1,11 +1,15 @@
 // ==UserScript==
 // @name         Filter by topic
 // @namespace    https://github.com/foamzou/group-by-repo-on-github/filter-by-topic
-// @version      0.1
+// @version      0.1.1
 // @description  Add the topic options to filter repp
 // @author       foamzou
 // @match        https://github.com/orgs/AfterShip/repositories*
 // @grant        none
+// @homepageURL  https://github.com/takomitkm/group-by-repo-on-github
+// @supportURL   https://github.com/takomitkm/group-by-repo-on-github/issues
+// @updateURL    https://raw.githubusercontent.com/takomitkm/group-by-repo-on-github/main/filter-by-topic.user.js
+// @downloadURL  https://raw.githubusercontent.com/takomitkm/group-by-repo-on-github/main/filter-by-topic.user.js
 // ==/UserScript==
 const TopicList = ["All", "mocha", "maotai", "yorsh"]; // cannot remove the first `All`
 

@@ -3,8 +3,21 @@ This is the script of tampermonkey. Before using it, please make sure you have <
 
 When you search code using github, this script can help you group by repo
 
+> **Maintained fork.** This repository is the maintained fork of
+> [foamzou/group-by-repo-on-github](https://github.com/foamzou/group-by-repo-on-github),
+> originally written by [foamzou](https://github.com/foamzou). The original implementation,
+> authorship, and license (Apache-2.0) belong to the original author; this fork is the
+> canonical source for installation, updates, assets, and issue tracking going forward.
+
 ## Install
-Click the <a href="https://github.com/foamzou/group-by-repo-on-github/raw/main/index.user.js" target="_blank">link</a> to install
+Click the <a href="https://raw.githubusercontent.com/takomitkm/group-by-repo-on-github/main/index.user.js" target="_blank">link</a> to install
+
+The optional topic-filter script installs from
+<a href="https://raw.githubusercontent.com/takomitkm/group-by-repo-on-github/main/filter-by-topic.user.js" target="_blank">filter-by-topic.user.js</a>
+
+## Maintenance & Issues
+This fork is the canonical place for ongoing maintenance.
+Report issues here: <a href="https://github.com/takomitkm/group-by-repo-on-github/issues" target="_blank">takomitkm/group-by-repo-on-github/issues</a>
 
 ## Feature
 * The script will create a button in the page, will group by repo for the search result when you click the button
