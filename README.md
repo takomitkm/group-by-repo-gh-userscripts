@@ -19,6 +19,25 @@ The optional topic-filter script installs from
 This fork is the canonical place for ongoing maintenance.
 Report issues here: <a href="https://github.com/takomitkm/group-by-repo-on-github/issues" target="_blank">takomitkm/group-by-repo-on-github/issues</a>
 
+### Disposition of the upstream tracker
+The upstream repository [foamzou/group-by-repo-on-github](https://github.com/foamzou/group-by-repo-on-github)
+is **archived** (read-only), so its open items cannot be answered or closed there;
+their disposition lives here instead:
+
+* **Upstream issue #2** ("No Longer Works After Github UI Update"): fixed in this
+  fork in commit `d981511` (v0.3.0) via a DOM adapter layer for GitHub's current
+  React search UI. Pending a logged-in browser confirmation pass; see
+  "Known compatibility limitations".
+* **Upstream issue #1** (sort the repo list by stars/forks): **deliberately not
+  implemented.** GitHub's native search already sorts results (the `&s=`/`&o=`
+  parameters), and this script preserves whatever native order the page carries
+  when grouping — an in-script sort would fight that contract and re-sort on
+  every merged page. Use GitHub's own sort before clicking the group button.
+* **Upstream PR #3** (a third-party attempt at issue #2): reviewed; it keeps the
+  fragile positional anchors that broke in the first place, so its approach was
+  superseded by the adapter layer rather than adopted. The PR itself is no
+  longer resolvable via GitHub's API after the upstream archive.
+
 ## Feature
 * The script will create a button in the page, will group by repo for the search result when you click the button
     <img src="./snapshot/1-1.png" />
