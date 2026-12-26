@@ -23,8 +23,8 @@ their disposition lives here instead:
 
 * **Upstream issue #2** ("No Longer Works After Github UI Update"): fixed in this
   fork in commit `d981511` (v0.3.0) via a DOM adapter layer for GitHub's current
-  React search UI. Pending a logged-in browser confirmation pass; see
-  "Known compatibility limitations".
+  React search UI. Verified end-to-end with a logged-in browser session and a
+  real code-search DOM capture (commit `bdfa9cb`).
 * **Upstream issue #1** (sort the repo list by stars/forks): **deliberately not
   implemented.** GitHub's native search already sorts results (the `&s=`/`&o=`
   parameters), and this script preserves whatever native order the page carries
@@ -42,6 +42,38 @@ their disposition lives here instead:
     * Merged Pages: When the search results are paged, the page will be automatically fetched and updated to the current page in real time. If you do not want to continue loading new content, you can click the abort button at any time to terminate the fetch
     * List All Repo: The helper block shows all repo and info, such as stars,language
     <img src="./snapshot/1-2-1.png" />
+
+## Current functionality (v0.3.0)
+
+`index.user.js` is the only script in this fork. What it does:
+
+* **Page detection & button placement** — runs only on GitHub code search result
+  pages (`github.com/search?q=...&type=code`), inserting the `Start Group By Repo`
+  button into the current React search UI's `search-sub-header` toolbar.
+* **Grouped view** — groups results by repository in order of first appearance,
+  preserving GitHub's native result order inside each group. Collapsible repo
+  groups, per-repo file counts, sidebar navigation (anchor links), expand/collapse
+  all, and top/bottom navigation.
+* **Multi-page merging** — automatically fetches remaining search pages and
+  merges them into the existing groups, using `URLSearchParams` to replace `p`
+  (no duplicate page requests).
+* **Cancellation** — real `AbortController` cancels in-flight requests and retry
+  waits, with loading progress and accurate aborted/failed status.
+* **Repository metadata** — optional stars/language from the unauthenticated
+  GitHub REST API (bounded concurrency queue + canonical-name cache; degrades to
+  `⭐ ?` on rate limits without blocking grouping), plus 15 language icons served
+  from this fork's raw tree.
+* **Update notification** — Tampermonkey's native `@updateURL`/`@downloadURL`
+  plus the retained red in-page banner (reads `@version` from this fork's raw
+  file, compares numeric dotted versions, fails silently).
+* **Lifecycle & safety** — SPA navigation (`pushState`/`replaceState`/`popstate`)
+  resets context, a generation counter invalidates stale async work, body-mounted
+  UI is torn down on navigation, and transactional grouping leaves the original
+  results intact if preparation fails. DOM ids use a hash of the canonical
+  `owner/repo`, so similar names cannot collide.
+
+Removed on 2026-12-26: `filter-by-topic.user.js`, the pre-2023 Bootstrap DOM
+variant, the repo-page HTML metadata fallback, and all upstream operational URLs.
 
 ## Supported behavior (as of v0.3.0)
 * Works on GitHub **code** search result pages (`github.com/search?q=...&type=code`)
@@ -77,10 +109,11 @@ their disposition lives here instead:
 * Result cards that GitHub's markup does not expose in a parseable way are
   left in place untouched and counted in a visible notice — they are never
   silently dropped.
-* The current-UI selectors were verified against GitHub's shipped search
-  bundle; a future GitHub redesign can still break them. The DOM adapter is
-  isolated in one section of `index.user.js` so variants can be added quickly
-  (see `tests/fixtures/`).
+* The current-UI selectors were verified both against GitHub's shipped search
+  bundle and against a real logged-in code-search DOM capture
+  (`tests/fixtures/live-loggedin-code-search.html`, 33 result cards); a future
+  GitHub redesign can still break them. The DOM adapter is isolated in one
+  section of `index.user.js` so variants can be added quickly.
 * `filter-by-topic.user.js` was removed on 2026-12-26: its `@match` targeted
   the old AfterShip org repositories layout (`#org-repositories`,
   `#sort-options`, `?topic=`), which GitHub replaced with a new Listview
@@ -97,7 +130,8 @@ Pure-DOM tests run under Deno (no repo dependencies are installed):
 
 They cover page detection, DOM-variant adaptation, transactional grouping
 (order/counts/failure fallback), collision-free repo ids, pagination URL
-construction, bounded retries/cancellation, and metadata fetching.
+construction, bounded retries/cancellation, metadata fetching, and regression
+tests against the real logged-in DOM fixture (56 tests total).
 
 ## Thanks
 <a href="https://jb.gg/OpenSourceSupport"> <img src="https://resources.jetbrains.com/storage/products/company/brand/logos/jb_beam.svg" /> </a>
