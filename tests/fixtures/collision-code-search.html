@@ -1,0 +1,31 @@
+<!-- Identity-collision fixture (current UI): owner names that collide under
+     the old lossy '/'->'-' + '.'->'-' transformation (a-b/c vs a/b-c), a
+     case-variant duplicate pair (Foo/Bar vs foo/bar), and a malformed card
+     with no usable link. -->
+<div data-testid="search-sub-header">
+  <div class="controlsWrapper__mTg2ZT"><button data-testid="sort-button">Sort by:</button></div>
+</div>
+<div data-testid="results-list" class="List__XCUflO">
+  <div class="codeResultWrapper__wfw-qV">
+    <div class="search-title"><a class="prc-Link-Link-9ZwDx" href="/a-b/c">a-b/c</a></div>
+    <a data-testid="link-to-search-result" href="/a-b/c/blob/1/x.js">x.js</a>
+  </div>
+  <div class="codeResultWrapper__wfw-qV">
+    <div class="search-title"><a class="prc-Link-Link-9ZwDx" href="/a/b-c">a/b-c</a></div>
+    <a data-testid="link-to-search-result" href="/a/b-c/blob/2/y.js">y.js</a>
+  </div>
+  <div class="codeResultWrapper__wfw-qV">
+    <div class="search-title"><a class="prc-Link-Link-9ZwDx" href="/Foo/Bar">Foo/Bar</a></div>
+    <a data-testid="link-to-search-result" href="/Foo/Bar/blob/3/z.js">z.js</a>
+  </div>
+  <div class="codeResultWrapper__wfw-qV">
+    <div class="search-title"><a class="prc-Link-Link-9ZwDx" href="/foo/bar">foo/bar</a></div>
+    <a data-testid="link-to-search-result" href="/foo/bar/blob/4/z2.js">z2.js</a>
+  </div>
+  <div class="codeResultWrapper__wfw-qV malformed">
+    <span>no links here</span>
+  </div>
+</div>
+<nav aria-label="Pagination" data-component="Pagination">
+  <a data-component="Pagination.Page" href="https://github.com/search?q=x&amp;type=code&amp;p=1" aria-label="Page 1">1</a>
+</nav>

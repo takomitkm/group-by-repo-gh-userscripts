@@ -1,0 +1,54 @@
+<!-- Current React search UI ("blackbird-search", post-2023). Structure taken
+     from GitHub's first-party bundle (verified 2026-12-26):
+       container:      div[data-testid="results-list"]
+       per-result:     direct child div class*="codeResultWrapper__<hash>"
+       file link:      a[data-testid="link-to-search-result"] href=/owner/repo/blob/sha/path
+       toolbar anchor: div[data-testid="search-sub-header"] (sort-button sibling)
+       pagination:     nav[aria-label="Pagination"] with p=N links
+     The first child duplicateInfoBar must be skipped by items(). -->
+<div data-testid="search-sub-header">
+  <div class="controlsWrapper__mTg2ZT">
+    <button data-testid="sort-button">Sort by:</button>
+    <button data-testid="filter-button">Filters</button>
+  </div>
+</div>
+<div data-testid="results-list" class="List__XCUflO">
+  <div class="duplicateInfoBar__ocFpb2">Files with identical content are grouped together.</div>
+  <div class="codeResultWrapper__wfw-qV">
+    <div class="headerBar___DWaAi">
+      <div class="headerInnerFlex__abc123">
+        <img data-testid="github-avatar" alt="" src="https://github.com/facebook.png?size=40" width="16" height="16"/>
+        <div class="search-title title__ILmPO_"><a class="prc-Link-Link-9ZwDx" href="/facebook/react">facebook/react</a></div>
+      </div>
+    </div>
+    <a data-testid="link-to-search-result" class="filePathLink__-xIzIK" href="/facebook/react/blob/abc123def/src/useState.js">src/useState.js</a>
+    <div class="codeSnippetFrame__x1"><pre>const [a, setA] = useState(0);</pre></div>
+  </div>
+  <div class="codeResultWrapper__wfw-qV">
+    <div class="headerBar___DWaAi">
+      <div class="headerInnerFlex__abc123">
+        <div class="search-title title__ILmPO_"><a class="prc-Link-Link-9ZwDx" href="/facebook/react">facebook/react</a></div>
+      </div>
+    </div>
+    <a data-testid="link-to-search-result" href="/facebook/react/blob/abc123def/src/hooks/useHook.js">src/hooks/useHook.js</a>
+    <div class="codeSnippetFrame__x1"><pre>export function useHook()</pre></div>
+  </div>
+  <div class="codeResultWrapper__wfw-qV">
+    <div class="headerBar___DWaAi">
+      <div class="headerInnerFlex__abc123">
+        <div class="search-title title__ILmPO_"><a class="prc-Link-Link-9ZwDx" href="/vuejs/core">vuejs/core</a></div>
+      </div>
+    </div>
+    <a data-testid="link-to-search-result" href="/vuejs/core/blob/def456/packages/runtime-core/src/apiComputed.ts">apiComputed.ts</a>
+    <div class="codeSnippetFrame__x1"><pre>computed</pre></div>
+  </div>
+</div>
+<div class="paginationSection__CAqCDv">
+  <nav class="prc-Pagination-PaginationContainer-HEhGo" aria-label="Pagination" data-component="Pagination">
+    <a data-component="Pagination.PreviousPage" aria-disabled="true">Previous</a>
+    <a data-component="Pagination.Page" href="https://github.com/search?q=react&amp;type=code&amp;p=1" aria-label="Page 1" aria-current="page">1</a>
+    <a data-component="Pagination.Page" href="https://github.com/search?q=react&amp;type=code&amp;p=2" aria-label="Page 2">2</a>
+    <a data-component="Pagination.Page" href="https://github.com/search?q=react&amp;type=code&amp;p=3" aria-label="Page 3">3</a>
+    <a data-component="Pagination.NextPage" rel="next" href="https://github.com/search?q=react&amp;type=code&amp;p=2">Next</a>
+  </nav>
+</div>
