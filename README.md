@@ -134,4 +134,4 @@ construction, bounded retries/cancellation, metadata fetching, and regression
 tests against the real logged-in DOM fixture (56 tests total).
 
 ## Thanks
-<a href="https://jb.gg/OpenSourceSupport"> <img src="https://resources.jetbrains.com/storage/products/company/brand/logos/jb_beam.svg" /> </a>
+Qwenwork magpie zcode
