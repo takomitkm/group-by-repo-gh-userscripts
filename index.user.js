@@ -1,15 +1,15 @@
 // ==UserScript==
 // @name         Group by repo on github
 // @namespace    https://github.com/foamzou/group-by-repo-on-github
-// @version      0.3.0
+// @version      0.3.1
 // @description  When you search code using github, this script can help you group by repo
 // @author       foamzou
 // @match        https://github.com/search?*
 // @grant        none
-// @homepageURL  https://github.com/takomitkm/group-by-repo-on-github
-// @supportURL   https://github.com/takomitkm/group-by-repo-on-github/issues
-// @updateURL    https://raw.githubusercontent.com/takomitkm/group-by-repo-on-github/main/index.user.js
-// @downloadURL  https://raw.githubusercontent.com/takomitkm/group-by-repo-on-github/main/index.user.js
+// @homepageURL  https://github.com/takomitkm/group-by-repo-on-github-Userscripts
+// @supportURL   https://github.com/takomitkm/group-by-repo-on-github-Userscripts/issues
+// @updateURL    https://raw.githubusercontent.com/takomitkm/group-by-repo-on-github-Userscripts/main/index.user.js
+// @downloadURL  https://raw.githubusercontent.com/takomitkm/group-by-repo-on-github-Userscripts/main/index.user.js
 // ==/UserScript==
 'use strict';
 
@@ -19,9 +19,9 @@
 const ContentTableUlNodeId = 'contentTableUl';
 const BtnGroupById = 'btnGroupBy';
 // Keep SCRIPT_VERSION in sync with the @version metadata above.
-const SCRIPT_VERSION = '0.3.0';
-const UPDATE_CHECK_URL = 'https://raw.githubusercontent.com/takomitkm/group-by-repo-on-github/main/index.user.js';
-const RAW_FILE_BASE = 'https://raw.githubusercontent.com/takomitkm/group-by-repo-on-github/main/';
+const SCRIPT_VERSION = '0.3.1';
+const UPDATE_CHECK_URL = 'https://raw.githubusercontent.com/takomitkm/group-by-repo-on-github-Userscripts/main/index.user.js';
+const RAW_FILE_BASE = 'https://raw.githubusercontent.com/takomitkm/group-by-repo-on-github-Userscripts/main/';
 
 const debug = false;
 
@@ -258,7 +258,7 @@ function getLangIcon(lang) {
         return null;
     }
     const url = RAW_FILE_BASE + 'lang-icon/' + slug + '.png';
-    if (!/^https:\/\/raw\.githubusercontent\.com\/takomitkm\/group-by-repo-on-github\/main\/lang-icon\/[a-z0-9._-]+\.png$/.test(url)) {
+    if (!/^https:\/\/raw\.githubusercontent\.com\/takomitkm\/group-by-repo-on-github-Userscripts\/main\/lang-icon\/[a-z0-9._-]+\.png$/.test(url)) {
         return null;
     }
     return url;

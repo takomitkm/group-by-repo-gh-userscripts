@@ -1,4 +1,4 @@
-# group-by-repo-on-github
+# group-by-repo-on-github-Userscripts
 This is the script of tampermonkey. Before using it, please make sure you have <a href="https://www.tampermonkey.net/" target="_blank">installed</a>
 
 When you search code using github, this script can help you group by repo
@@ -10,11 +10,11 @@ When you search code using github, this script can help you group by repo
 > canonical source for installation, updates, assets, and issue tracking going forward.
 
 ## Install
-Click the <a href="https://raw.githubusercontent.com/takomitkm/group-by-repo-on-github/main/index.user.js" target="_blank">link</a> to install
+Click the <a href="https://raw.githubusercontent.com/takomitkm/group-by-repo-on-github-Userscripts/main/index.user.js" target="_blank">link</a> to install
 
 ## Maintenance & Issues
 This fork is the canonical place for ongoing maintenance.
-Report issues here: <a href="https://github.com/takomitkm/group-by-repo-on-github/issues" target="_blank">takomitkm/group-by-repo-on-github/issues</a>
+Report issues here: <a href="https://github.com/takomitkm/group-by-repo-on-github-Userscripts/issues" target="_blank">takomitkm/group-by-repo-on-github-Userscripts/issues</a>
 
 ### Disposition of the upstream tracker
 The upstream repository [foamzou/group-by-repo-on-github](https://github.com/foamzou/group-by-repo-on-github)
@@ -22,9 +22,9 @@ is **archived** (read-only), so its open items cannot be answered or closed ther
 their disposition lives here instead:
 
 * **Upstream issue #2** ("No Longer Works After Github UI Update"): fixed in this
-  fork in commit `d981511` (v0.3.0) via a DOM adapter layer for GitHub's current
+  fork in commit `6a6500b` (v0.3.0) via a DOM adapter layer for GitHub's current
   React search UI. Verified end-to-end with a logged-in browser session and a
-  real code-search DOM capture (commit `bdfa9cb`).
+  real code-search DOM capture (commit `a35965c`).
 * **Upstream issue #1** (sort the repo list by stars/forks): **deliberately not
   implemented.** GitHub's native search already sorts results (the `&s=`/`&o=`
   parameters), and this script preserves whatever native order the page carries
@@ -43,7 +43,7 @@ their disposition lives here instead:
     * List All Repo: The helper block shows all repo and info, such as stars,language
     <img src="./snapshot/1-2-1.png" />
 
-## Current functionality (v0.3.0)
+## Current functionality (v0.3.1)
 
 `index.user.js` is the only script in this fork. What it does:
 
@@ -75,7 +75,7 @@ their disposition lives here instead:
 Removed on 2026-12-26: `filter-by-topic.user.js`, the pre-2023 Bootstrap DOM
 variant, the repo-page HTML metadata fallback, and all upstream operational URLs.
 
-## Supported behavior (as of v0.3.0)
+## Supported behavior (as of v0.3.1)
 * Works on GitHub **code** search result pages (`github.com/search?q=...&type=code`)
   using GitHub's current React search UI. Support for the pre-2023 Bootstrap
   layout was removed on 2026-12-26: GitHub rolled out the new code search in
