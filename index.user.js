@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Group by repo on github
 // @namespace    https://github.com/foamzou/group-by-repo-on-github
-// @version      0.3.1
+// @version      0.3.2
 // @description  When you search code using github, this script can help you group by repo
 // @author       foamzou
 // @match        https://github.com/search?*
@@ -19,7 +19,7 @@
 const ContentTableUlNodeId = 'contentTableUl';
 const BtnGroupById = 'btnGroupBy';
 // Keep SCRIPT_VERSION in sync with the @version metadata above.
-const SCRIPT_VERSION = '0.3.1';
+const SCRIPT_VERSION = '0.3.2';
 const UPDATE_CHECK_URL = 'https://raw.githubusercontent.com/takomitkm/group-by-repo-gh-userscripts/main/index.user.js';
 const RAW_FILE_BASE = 'https://raw.githubusercontent.com/takomitkm/group-by-repo-gh-userscripts/main/';
 
@@ -46,6 +46,17 @@ const state = {
 };
 
 let pageCount = 0;
+// Module state for the multi-page merge, mirroring `pageCount`: the search
+// page currently rendered (`currentPage`) and, for every successfully loaded
+// page, its ordered result items (`pageResults`, entries {p, items}). The
+// grouped view is rebuilt from these ordered page records, which is what
+// preserves GitHub's native global order no matter which page grouping
+// started from and which page is fetched later.
+let currentPage = 1;
+let pageResults = [];
+// Unparseable cards from fetched pages: kept visible (never dropped), each
+// { p, node } in page order, re-rendered with the grouped view.
+let unparsedRecords = [];
 // canonical repo id -> { repoName, count }  (rebuilt on each grouping run)
 const groupRegistry = new Map();
 // Metadata cache keyed by canonical "owner/repo"; values are promises that
@@ -376,6 +387,9 @@ function handleNavigation() {
     state.grouped = false;
     state.shouldLoading = true;
     groupRegistry.clear();
+    pageResults = [];
+    unparsedRecords = [];
+    pageOutcomes.clear();
     stopResultsObserver();
     removeScriptUi();
     tryInit();
@@ -567,21 +581,14 @@ async function startGroupByRepo(gen) {
         }
 
         // --- build grouped view off-DOM ---
-        groupRegistry.clear();
+        currentPage = currentPFromUrl();
+        // The page currently in the DOM is the starting page of the merge; its
+        // items are already in native order, so keep them as the first record.
+        pageResults = [{ p: currentPage, items: parsed }];
+        unparsedRecords = [];
+        pageOutcomes.clear();
         const groupsWrap = el('div', { id: 'gbrGroups' });
-        for (const { itemNode, repoName } of parsed) {
-            const canonical = canonicalRepoId(repoName);
-            let g = groupRegistry.get(canonical);
-            if (!g) {
-                g = { repoName, count: 0, node: buildGroupNode(repoName) };
-                groupRegistry.set(canonical, g);
-                groupsWrap.appendChild(g.node); // repository order = first appearance
-            }
-            const body = el('div', { cls: 'gbr-file-item' });
-            body.appendChild(itemNode.cloneNode(true));
-            g.node.appendChild(body); // appends preserve file order within a repo
-            g.count += 1;
-        }
+        buildGroupedViewInto(groupsWrap, parsed);
 
         // --- verify every parsed result is represented before touching source ---
         let represented = 0;
@@ -633,7 +640,7 @@ async function startGroupByRepo(gen) {
     showMore(state.generation);
 }
 
-function showNotice(text) {
+function showNotice(text, append = false) {
     let wrap = document.getElementById('gbrNotice');
     if (!wrap) {
         wrap = el('div', { id: 'gbrNotice', style: 'margin:8px 0;color:#9a6700;' });
@@ -646,7 +653,10 @@ function showNotice(text) {
             return;
         }
     }
-    wrap.textContent = text;
+    // Append (rather than overwrite) notices: page-1 leftovers and per-page
+    // pagination gaps are separate facts the user must see together.
+    if (append && wrap.textContent) wrap.textContent += ' | ' + text;
+    else wrap.textContent = text;
 }
 
 function buildGroupNode(repoName) {
@@ -820,9 +830,9 @@ function createSidebarRow(ulNode, repoName, fileCount) {
 // ---------------------------------------------------------------------------
 // Pagination & multi-page loading
 // ---------------------------------------------------------------------------
-function getPageTotalCount(variant) {
+function getPageTotalCount(variant, doc = document) {
     try {
-        const nav = variant.pagination(document);
+        const nav = variant.pagination(doc);
         if (!nav) return 1;
         let max = 0;
         for (const a of nav.querySelectorAll('a')) {
@@ -855,37 +865,112 @@ function buildPageUrl(baseUrl, pageNum) {
     return u.toString();
 }
 
+// The page number carried by the search URL ('p' param); 1 when absent.
+function currentPFromUrl() {
+    try {
+        const n = parseInt(new URL(location.href).searchParams.get('p'), 10);
+        if (Number.isFinite(n) && n >= 1) return n;
+    } catch (e) { l(e); }
+    return 1;
+}
+
+// Build the grouped view (groups in first-appearance order, files in
+// first-appearance order inside each group) from an ordered item list.
+function buildGroupedViewInto(groupsWrap, orderedItems) {
+    groupRegistry.clear();
+    while (groupsWrap.firstChild) groupsWrap.removeChild(groupsWrap.firstChild);
+    for (const { itemNode, repoName } of orderedItems) {
+        const canonical = canonicalRepoId(repoName);
+        let g = groupRegistry.get(canonical);
+        if (!g) {
+            g = { repoName, count: 0, node: buildGroupNode(repoName) };
+            groupRegistry.set(canonical, g);
+            groupsWrap.appendChild(g.node); // repository order = first appearance
+        }
+        const body = el('div', { cls: 'gbr-file-item' });
+        body.appendChild(itemNode.cloneNode(true));
+        g.node.appendChild(body); // appends preserve file order within a repo
+        g.count += 1;
+    }
+}
+
+// Rebuild the mounted grouped view from pageResults, which are kept in page
+// order (1, 2, 3, ...) so the result sequence always matches GitHub's native
+// global order even when pages were fetched in a different order.
+function rebuildGroupedView() {
+    const groupsWrap = document.getElementById('gbrGroups');
+    if (!groupsWrap) {
+        l('grouped view missing during rebuild');
+        return false;
+    }
+    const orderedItems = [];
+    for (const entry of pageResults) {
+        for (const item of entry.items) orderedItems.push(item);
+    }
+    buildGroupedViewInto(groupsWrap, orderedItems);
+    for (const g of groupRegistry.values()) {
+        updateContentTableItem(g.repoName, g.count);
+    }
+    // Re-append unparsed cards (kept visible, never dropped) after the groups.
+    if (unparsedRecords.length) {
+        const wrap = el('div', { id: 'gbrUnparsed' });
+        for (const record of unparsedRecords) {
+            const body = el('div', { cls: 'gbr-file-item gbr-unparsed' });
+            body.appendChild(record.node.cloneNode(true));
+            wrap.appendChild(body);
+        }
+        groupsWrap.appendChild(wrap);
+    }
+    return true;
+}
+
 async function showMore(gen) {
     if (isStale(gen) || state.loadingBusy) return;
     state.loadingBusy = true;
     const baseUrl = location.href; // freeze the search context for all pages
-    let currentP = 1;
-    try {
-        const n = parseInt(new URL(baseUrl).searchParams.get('p'), 10);
-        if (Number.isFinite(n) && n >= 1) currentP = n;
-    } catch (e) { l(e); }
     try {
         if (pageCount <= 1) {
             setProgressText(0, 0, 'Load Finished');
             return;
         }
+        // Plan the full page order (1..pageCount), not just "after page 2":
+        // starting from p=2/p=3 must still load the earlier pages, and the
+        // current page is already in the DOM so it is never requested again.
         const failedPages = new Set();
-        for (let i = 2; i <= pageCount; ++i) {
+        const partialPages = new Set();
+        for (let i = 1; i <= pageCount; ++i) {
             if (!state.shouldLoading || isStale(gen)) break;
-            if (i === currentP) continue; // duplicate-page prevention (start page)
+            if (i === currentPage) continue; // duplicate-page prevention (start page)
             l(`load page ${i} ...`);
             const ok = await fetchAndParse(buildPageUrl(baseUrl, i), gen);
             if (isStale(gen)) return;
             if (!state.shouldLoading) break; // user aborted mid-request
+            const outcome = pageOutcomes.get(i);
             if (!ok) failedPages.add(i);
+            else if (outcome && outcome.kind === 'partial') partialPages.add(i);
             setProgressText(i, pageCount);
             await sleep(1000);
         }
         if (isStale(gen)) return;
         if (!state.shouldLoading) {
             setProgressText(0, 0, 'Load Aborted Now');
-        } else if (failedPages.size) {
-            setProgressText(0, 0, `finished with failures: page(s) ${[...failedPages].join(', ')}`);
+        } else if (failedPages.size || partialPages.size) {
+            // Report gaps explicitly instead of presenting an incomplete view
+            // as complete. Distinguish request failures from page-structure
+            // problems, fully-unparseable pages, and partially-parsed pages.
+            const kindOf = p => (pageOutcomes.get(p) || {}).kind;
+            const reqFailed = [...failedPages].filter(p => kindOf(p) === 'request-failed');
+            const unrecognized = [...failedPages].filter(p => kindOf(p) === 'unrecognized');
+            const unparseable = [...failedPages].filter(p => kindOf(p) === 'unparseable');
+            const partial = [...partialPages];
+            const parts = [];
+            if (reqFailed.length) parts.push(`page(s) ${reqFailed.join(', ')} failed to load`);
+            if (unrecognized.length) parts.push(`page(s) ${unrecognized.join(', ')} had an unrecognized page structure`);
+            if (unparseable.length) parts.push(`page(s) ${unparseable.join(', ')} contained only unparseable results`);
+            if (partial.length) parts.push(`page(s) ${partial.join(', ')} partially parsed`);
+            const summary = parts.join('; ');
+            setProgressText(0, 0, `finished with failures: ${summary}`);
+            showNotice(`Incomplete results: ${summary}`, true);
         } else {
             setProgressText(0, 0, 'Load Finished');
         }
@@ -894,9 +979,29 @@ async function showMore(gen) {
     }
 }
 
+// Page number carried by a page URL ('p' param); 1 when absent.
+function pageNumFromUrl(url) {
+    try {
+        const n = parseInt(new URL(url, location.origin).searchParams.get('p'), 10);
+        if (Number.isFinite(n) && n >= 1) return n;
+    } catch (e) { l(e); }
+    return 1;
+}
+
+// Outcome of the most recent load attempt per page number:
+// { kind: 'ok' | 'partial' | 'unparseable' | 'unrecognized' | 'request-failed',
+//   parsed, skipped, detail }. Lets showMore report *why* a page is incomplete
+// instead of lumping every failure together.
+const pageOutcomes = new Map();
+function recordPageOutcome(page, outcome) {
+    pageOutcomes.set(page, outcome);
+}
+
 // Bounded, observable fetch+parse of one result page. Resolves true when the
-// page was merged, false on permanent failure or cancellation.
+// page contributed at least one parsed result, false on permanent failure or
+// cancellation. Detailed classification lives in pageOutcomes.
 async function fetchAndParse(url, gen) {
+    const page = pageNumFromUrl(url);
     for (let attempt = 0; attempt < MAX_PAGE_FETCH_RETRIES; attempt++) {
         if (!state.shouldLoading || isStale(gen)) return false;
         let response;
@@ -914,24 +1019,32 @@ async function fetchAndParse(url, gen) {
             if (isStale(gen) || !state.shouldLoading) return false;
             if (!htmlText || !/<(div|ul|li|a)[\s>]/i.test(htmlText)) {
                 l('page fetch: unexpected payload shape');
+                recordPageOutcome(page, { kind: 'unrecognized', parsed: 0, skipped: 0, detail: 'unexpected payload shape' });
                 return false; // not retryable-looking
             }
-            if (!mergePageIntoDom(htmlText, gen)) return false;
-            return true;
+            return mergePageIntoDom(htmlText, gen, page);
         }
 
         const status = response.status;
         l(`page fetch HTTP ${status} (attempt ${attempt + 1})`);
-        if (status === 404 || status === 422) return false; // permanent for this URL
-        if (status === 403) return false;                    // rate/auth wall: stop, user intervenes
+        if (status === 404 || status === 422) {
+            recordPageOutcome(page, { kind: 'request-failed', parsed: 0, skipped: 0, detail: `HTTP ${status}` });
+            return false; // permanent for this URL
+        }
+        if (status === 403) {
+            recordPageOutcome(page, { kind: 'request-failed', parsed: 0, skipped: 0, detail: `HTTP ${status}` });
+            return false; // rate/auth wall: stop, user intervenes
+        }
         if (status === 429 || status >= 500) {
             if (attempt + 1 < MAX_PAGE_FETCH_RETRIES &&
                 !(await backoffWait(attempt, safeHeader(response, 'retry-after'), gen))) return false;
             continue;
         }
+        recordPageOutcome(page, { kind: 'request-failed', parsed: 0, skipped: 0, detail: `HTTP ${status}` });
         return false; // other 4xx: permanent
     }
     l(`page fetch failed after ${MAX_PAGE_FETCH_RETRIES} attempts: ${url}`);
+    recordPageOutcome(page, { kind: 'request-failed', parsed: 0, skipped: 0, detail: `failed after ${MAX_PAGE_FETCH_RETRIES} attempts` });
     return false;
 }
 
@@ -980,55 +1093,94 @@ async function safeText(response) {
     try { return await response.text(); } catch (e) { l(e); return ''; }
 }
 
-// Parse a fetched page with DOMParser (never injected live), merge its items
-// into the grouped view, refresh file counts and page total.
-function mergePageIntoDom(htmlText, gen) {
+// Parse a fetched page with DOMParser (never injected live). Parsed items are
+// recorded as a page-ordered result set (pageResults) and the grouped view is
+// rebuilt in page order, so native global order is preserved regardless of the
+// order pages were fetched. Unparseable cards are never dropped: they are kept
+// as a page-ordered record and shown as a visible notice.
+function mergePageIntoDom(htmlText, gen, pageNum = null) {
     if (isStale(gen)) return false;
+    const page = Number.isFinite(pageNum) ? pageNum : currentPage;
     const doc = new DOMParser().parseFromString(htmlText, 'text/html');
     const variant = activeVariant(doc);
     if (!variant) {
         l('merged page: unknown DOM variant');
+        recordPageOutcome(page, { kind: 'unrecognized', parsed: 0, skipped: 0, detail: 'unknown DOM variant' });
         return false;
     }
     const srcContainer = variant.container(doc);
     const srcItems = variant.items(doc, srcContainer);
-    if (!srcItems.length) return false;
+    if (!srcItems.length) {
+        l(`merged page ${page}: no result cards found`);
+        recordPageOutcome(page, { kind: 'unrecognized', parsed: 0, skipped: 0, detail: 'no result cards' });
+        return false;
+    }
 
     const groupsWrap = document.getElementById('gbrGroups');
     if (!groupsWrap) {
         l('grouped view missing during merge');
+        recordPageOutcome(page, { kind: 'unrecognized', parsed: 0, skipped: 0, detail: 'grouped view missing' });
         return false;
     }
 
-    let merged = 0;
-    let skipped = 0;
+    // Collect parsed items in native order for this page; isolate per-card
+    // parse failures so one bad card never drops the rest of the page.
+    const parsedItems = [];
+    const unparsedNodes = [];
     for (const itemNode of srcItems) {
         if (isStale(gen)) return false;
-        const info = extractItem(itemNode);
-        if (!info || !info.repoName || !info.repoName.includes('/')) { skipped++; continue; }
-        const canonical = canonicalRepoId(info.repoName);
-        let g = groupRegistry.get(canonical);
-        if (!g) {
-            g = { repoName: info.repoName, count: 0, node: buildGroupNode(info.repoName) };
-            groupRegistry.set(canonical, g);
-            groupsWrap.appendChild(g.node);
+        let info = null;
+        try {
+            info = extractItem(itemNode);
+        } catch (e) {
+            l(e);
+            info = null;
         }
-        const body = el('div', { cls: 'gbr-file-item' });
-        body.appendChild(adoptIntoLiveDocument(itemNode));
-        g.node.appendChild(body); // appends keep file order == result order
-        g.count += 1;
-        merged++;
+        if (!info || !info.repoName || !info.repoName.includes('/')) {
+            unparsedNodes.push(itemNode);
+            continue;
+        }
+        parsedItems.push({ itemNode: adoptIntoLiveDocument(itemNode), repoName: info.repoName });
     }
 
-    for (const g of groupRegistry.values()) {
-        updateContentTableItem(g.repoName, g.count);
+    if (parsedItems.length) {
+        // Record the page's parsed items; replace any prior record for the
+        // same page so a retry does not duplicate results.
+        pageResults = pageResults.filter(entry => entry.p !== page);
+        pageResults.push({ p: page, items: parsedItems });
+        pageResults.sort((a, b) => a.p - b.p);
+    }
+
+    // Unparseable cards are kept visible (never silently discarded): record
+    // them by page so they are re-rendered alongside the grouped view.
+    if (unparsedNodes.length) {
+        unparsedRecords = unparsedRecords.filter(record => record.p !== page);
+        for (const node of unparsedNodes) {
+            unparsedRecords.push({ p: page, node: adoptIntoLiveDocument(node) });
+        }
+        unparsedRecords.sort((a, b) => a.p - b.p);
+        showNotice(`${unparsedNodes.length} result(s) on page ${page} could not be parsed and were left visible`, true);
+    }
+
+    if (parsedItems.length || unparsedNodes.length) {
+        rebuildGroupedView();
     }
 
     // page total may grow as GitHub reveals later pagination links
     const liveVariant = activeVariant(document);
     if (liveVariant) pageCount = Math.max(pageCount, getPageTotalCount(liveVariant));
+    pageCount = Math.max(pageCount, getPageTotalCount(variant, doc));
 
+    const merged = parsedItems.length;
+    const skipped = unparsedNodes.length;
     l(`merged page: ${merged} item(s), ${skipped} skipped`);
+    if (merged > 0 && skipped > 0) {
+        recordPageOutcome(page, { kind: 'partial', parsed: merged, skipped, detail: `${skipped} result(s) unparsed` });
+    } else if (merged > 0) {
+        recordPageOutcome(page, { kind: 'ok', parsed: merged, skipped: 0, detail: '' });
+    } else {
+        recordPageOutcome(page, { kind: 'unparseable', parsed: 0, skipped, detail: `all ${skipped} result(s) unparsed` });
+    }
     return merged > 0;
 }
 

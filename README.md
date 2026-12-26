@@ -43,7 +43,7 @@ their disposition lives here instead:
     * List All Repo: The helper block shows all repo and info, such as stars,language
     <img src="./snapshot/1-2-1.png" />
 
-## Current functionality (v0.3.1)
+## Current functionality (v0.3.2)
 
 `index.user.js` is the only script in this fork. What it does:
 
@@ -54,9 +54,10 @@ their disposition lives here instead:
   preserving GitHub's native result order inside each group. Collapsible repo
   groups, per-repo file counts, sidebar navigation (anchor links), expand/collapse
   all, and top/bottom navigation.
-* **Multi-page merging** — automatically fetches remaining search pages and
-  merges them into the existing groups, using `URLSearchParams` to replace `p`
-  (no duplicate page requests).
+* **Multi-page merging** — plans the full page range (1..N) regardless of the
+  starting page, skips the page already in the DOM, and rebuilds the grouped
+  view in page order (using `URLSearchParams` to replace `p`, no duplicate page
+  requests), preserving GitHub's native global result order.
 * **Cancellation** — real `AbortController` cancels in-flight requests and retry
   waits, with loading progress and accurate aborted/failed status.
 * **Repository metadata** — optional stars/language from the unauthenticated
@@ -75,7 +76,7 @@ their disposition lives here instead:
 Removed on 2026-12-26: `filter-by-topic.user.js`, the pre-2023 Bootstrap DOM
 variant, the repo-page HTML metadata fallback, and all upstream operational URLs.
 
-## Supported behavior (as of v0.3.1)
+## Supported behavior (as of v0.3.2)
 * Works on GitHub **code** search result pages (`github.com/search?q=...&type=code`)
   using GitHub's current React search UI. Support for the pre-2023 Bootstrap
   layout was removed on 2026-12-26: GitHub rolled out the new code search in
@@ -85,17 +86,31 @@ variant, the repo-page HTML metadata fallback, and all upstream operational URLs
 * Grouping preserves GitHub's native result ordering: repositories appear in the
   order of their first result, files keep their rank inside each repository group.
   (Sorting by stars/forks is not implemented — use GitHub's native sort.)
-* Multi-page loading fetches the remaining search pages in order, merges new
-  results into the existing groups, and shows progress in the side panel.
+* Multi-page loading plans the whole page range (1..N) regardless of which page
+  the search URL starts on, never re-requests the page already in the DOM, and
+  rebuilds the grouped view in page order so GitHub's native global result order
+  (and file order inside each repo) is preserved across pages. Progress is shown
+  in the side panel.
 
 ## Pagination & cancellation
 * Remaining pages load automatically after you click the group button; the
-  counter shows `Load n/N Page`.
+  counter shows `Load n/N Page`. Loading starts from page 1 through the last
+  page even when the URL begins on a later page (e.g. `p=2`), skipping only the
+  page already present, so no earlier page is missed.
 * **Abort Loading** cancels in-flight requests (real `AbortController`, not just
   a flag), stops further page requests, and marks the run as aborted.
 * Transient failures (HTTP 429/5xx) are retried a bounded number of times with
   backoff, honoring `Retry-After`; permanent failures (403/404/etc.) stop the
   chain and are reported in the final status text instead of claiming success.
+* Failures are reported by kind: a page that could not be requested, a page
+  whose structure was not recognized, a page whose cards were all unparseable,
+  and a page that was only partially parseable are each called out in the status
+  text and in an in-page notice — an incomplete view is never presented as a
+  clean `Load Finished`.
+* Result cards that cannot be parsed are never dropped: they stay visible in the
+  grouped view (under an unparsed-results block) and are counted in a notice.
+  A single bad card does not prevent the other cards on the same page from
+  being grouped.
 
 ## Known compatibility limitations
 * GitHub code search requires a logged-in browser session; the script itself
@@ -107,8 +122,10 @@ variant, the repo-page HTML metadata fallback, and all upstream operational URLs
   Python, Java, Go, Ruby, TS, C, C++, C#, PHP, Shell, Dart, Rust, Kotlin,
   Swift); other languages show their name without an icon.
 * Result cards that GitHub's markup does not expose in a parseable way are
-  left in place untouched and counted in a visible notice — they are never
-  silently dropped.
+  never silently dropped: they stay visible in the grouped view (an
+  unparsed-results block) and are counted in a visible notice. If a whole page
+  cannot be parsed, that is reported as its own failure kind rather than as a
+  request failure.
 * The current-UI selectors were verified both against GitHub's shipped search
   bundle and against a real logged-in code-search DOM capture
   (`tests/fixtures/live-loggedin-code-search.html`, 33 result cards); a future
@@ -130,8 +147,10 @@ Pure-DOM tests run under Deno (no repo dependencies are installed):
 
 They cover page detection, DOM-variant adaptation, transactional grouping
 (order/counts/failure fallback), collision-free repo ids, pagination URL
-construction, bounded retries/cancellation, metadata fetching, and regression
-tests against the real logged-in DOM fixture (56 tests total).
+construction and multi-page ordering (including starting from `p=2`/`p=3`),
+bounded retries/cancellation, partial/unparseable-page reporting, repository
+URL guarantees, and regression tests against the real logged-in DOM fixture
+(69 tests total).
 
 ## Thanks
 Qwenwork magpie zcode

@@ -16,6 +16,47 @@ const LIVE = 'live-loggedin-code-search.html';
 const okMeta = (stars = 100, language = 'JavaScript') =>
     response({ ok: true, json: { stargazers_count: stars, language } });
 
+// Build a synthetic code-search results page for a given page number. `items`
+// is an ordered list of [ownerRepo, filePath] pairs (GitHub native order).
+// The pagination nav advertises `totalPages` so getPageTotalCount sees it.
+function synthPage(items, { page = 1, totalPages = 3, q = 'react' } = {}) {
+    const cards = items.map(([repo, file]) => `
+  <div class="codeResultWrapper__synth">
+    <div class="headerBar___DWaAi">
+      <div class="search-title title__ILmPO_"><a class="prc-Link-Link-9ZwDx" href="/${repo}">${repo}</a></div>
+    </div>
+    <a data-testid="link-to-search-result" href="/${repo}/blob/sha/${file}">${file}</a>
+  </div>`).join('');
+    const anchors = Array.from({ length: totalPages }, (_, i) => {
+        const n = i + 1;
+        const cur = n === page ? ' aria-current="page"' : '';
+        return `    <a data-component="Pagination.Page" href="https://github.com/search?q=${q}&amp;type=code&amp;p=${n}" aria-label="Page ${n}"${cur}>${n}</a>`;
+    }).join('\n');
+    return `<div data-testid="search-sub-header">
+  <div class="controlsWrapper__mTg2ZT"><button data-testid="sort-button">Sort by:</button></div>
+</div>
+<div data-testid="results-list" class="List__XCUflO">${cards}
+</div>
+<nav class="prc-Pagination-PaginationContainer-HEhGo" aria-label="Pagination" data-component="Pagination">
+${anchors}
+</nav>`;
+}
+
+// Ordered (repo, file) list currently rendered in the grouped view.
+function groupedOrder(doc) {
+    const out = [];
+    for (const group of doc.querySelectorAll('#gbrGroups > details')) {
+        const repo = group.querySelector('summary a')?.textContent || '';
+        for (const body of group.querySelectorAll('.gbr-file-item')) {
+            const a = body.querySelector('a[href*="/blob/"]');
+            const href = a ? a.getAttribute('href') : '';
+            const m = href.match(/\/blob\/[^/]+\/(.+)$/);
+            out.push([repo, m ? m[1] : href]);
+        }
+    }
+    return out;
+}
+
 // page fetches default to permanent-fail so background showMore stays quiet
 function stubFetch(extra = {}) {
     const entries = Object.entries(extra);
@@ -679,6 +720,234 @@ Deno.test('live logged-in DOM: transactional grouping preserves first-appearance
     for (const a of env.document.querySelectorAll('#contentTableUl a[href^="#"]')) {
         assert(env.document.getElementById(a.getAttribute('href').slice(1)), 'anchor exists');
     }
+});
+
+// ---------------------------------------------------------------------------
+// Multi-page ordering (start from p=1 / p=2 / p=3, native global order)
+// ---------------------------------------------------------------------------
+const CANON = 'takomitkm/group-by-repo-gh-userscripts';
+const OLD_RAW = 'raw.githubusercontent.com/takomitkm/group-by-repo-on-github/';
+
+function pagesFor(totalPages) {
+    // 3-page synthetic corpus with a repo spanning pages (facebook/react on
+    // pages 1, 2, 3) so cross-page file order is exercised.
+    return {
+        1: synthPage([['facebook/react', 'p1-a.js'], ['vuejs/core', 'p1-b.ts']], { page: 1, totalPages }),
+        2: synthPage([['facebook/react', 'p2-c.js'], ['preactjs/preact', 'p2-d.js']], { page: 2, totalPages }),
+        3: synthPage([['facebook/react', 'p3-e.js'], ['vuejs/core', 'p3-f.ts']], { page: 3, totalPages }),
+    };
+}
+
+async function runFromPage(startP, { failPage = null } = {}) {
+    const pages = pagesFor(3);
+    const hits = [];
+    const url = `https://github.com/search?q=react&type=code&p=${startP}`;
+    const env = makeEnv(pages[startP], {
+        url,
+        fetchImpl: stubFetch({
+            'api.github.com': okMeta,
+            'p=1': () => { hits.push(1); return response({ ok: true, body: pages[1] }); },
+            'p=2': () => { hits.push(2); return failPage === 2 ? response({ ok: false, status: 422, body: '' }) : response({ ok: true, body: pages[2] }); },
+            'p=3': () => { hits.push(3); return failPage === 3 ? response({ ok: false, status: 422, body: '' }) : response({ ok: true, body: pages[3] }); },
+        }),
+    });
+    env.loadScript();
+    await env.drive(env.api.startGroupByRepo(env.api.state.generation));
+    return { env, hits, pages };
+}
+
+Deno.test('start from p=1: all pages merged in native order', async () => {
+    const { env, hits } = await runFromPage(1);
+    assert(hits.includes(2) && hits.includes(3), `pages 2,3 fetched: ${hits}`);
+    assert(!hits.includes(1), 'current page 1 not re-fetched');
+    const order = groupedOrder(env.document);
+    assert(JSON.stringify(order) === JSON.stringify([
+        ['facebook/react', 'p1-a.js'],
+        ['facebook/react', 'p2-c.js'],
+        ['facebook/react', 'p3-e.js'],
+        ['vuejs/core', 'p1-b.ts'],
+        ['vuejs/core', 'p3-f.ts'],
+        ['preactjs/preact', 'p2-d.js'],
+    ]), JSON.stringify(order));
+    const status = env.document.getElementById('loadTextNode').textContent;
+    assert(/Load Finished/.test(status), status);
+});
+
+Deno.test('start from p=2: earlier page 1 is still loaded, order correct', async () => {
+    const { env, hits } = await runFromPage(2);
+    assert(hits.includes(1), `page 1 fetched when starting at p=2: ${hits}`);
+    assert(hits.includes(3), `page 3 fetched: ${hits}`);
+    assert(!hits.includes(2), 'current page 2 not re-fetched');
+    assert(new Set(hits).size === hits.length, `each page fetched once: ${hits}`);
+    const order = groupedOrder(env.document);
+    assert(JSON.stringify(order) === JSON.stringify([
+        ['facebook/react', 'p1-a.js'],
+        ['facebook/react', 'p2-c.js'],
+        ['facebook/react', 'p3-e.js'],
+        ['vuejs/core', 'p1-b.ts'],
+        ['vuejs/core', 'p3-f.ts'],
+        ['preactjs/preact', 'p2-d.js'],
+    ]), JSON.stringify(order));
+    const status = env.document.getElementById('loadTextNode').textContent;
+    assert(/Load Finished/.test(status), status);
+});
+
+Deno.test('start from p=3: pages 1 and 2 loaded, order correct', async () => {
+    const { env, hits } = await runFromPage(3);
+    assert(hits.includes(1) && hits.includes(2), `pages 1,2 fetched: ${hits}`);
+    assert(!hits.includes(3), 'current page 3 not re-fetched');
+    assert(new Set(hits).size === hits.length, `each page fetched once: ${hits}`);
+    const order = groupedOrder(env.document);
+    assert(JSON.stringify(order) === JSON.stringify([
+        ['facebook/react', 'p1-a.js'],
+        ['facebook/react', 'p2-c.js'],
+        ['facebook/react', 'p3-e.js'],
+        ['vuejs/core', 'p1-b.ts'],
+        ['vuejs/core', 'p3-f.ts'],
+        ['preactjs/preact', 'p2-d.js'],
+    ]), JSON.stringify(order));
+});
+
+Deno.test('current page is requested at most once (p=2 start)', async () => {
+    const { hits } = await runFromPage(2);
+    assert(hits.filter(h => h === 2).length === 0, `p=2 never requested: ${hits}`);
+});
+
+Deno.test('middle page failure is reported and results stay ordered without it', async () => {
+    const { env, hits } = await runFromPage(2, { failPage: 3 });
+    assert(hits.includes(1), 'page 1 fetched');
+    const order = groupedOrder(env.document);
+    // page 3 missing -> no p3 files, but p1/p2 remain in native order
+    assert(JSON.stringify(order) === JSON.stringify([
+        ['facebook/react', 'p1-a.js'],
+        ['facebook/react', 'p2-c.js'],
+        ['vuejs/core', 'p1-b.ts'],
+        ['preactjs/preact', 'p2-d.js'],
+    ]), JSON.stringify(order));
+    const status = env.document.getElementById('loadTextNode').textContent;
+    assert(/failures/.test(status) && /3/.test(status), status);
+    const notice = env.document.getElementById('gbrNotice');
+    assert(notice && /Incomplete results/.test(notice.textContent), notice && notice.textContent);
+});
+
+// ---------------------------------------------------------------------------
+// Pagination notice: unparseable cards are reported and never dropped
+// ---------------------------------------------------------------------------
+Deno.test('page with a mix of parseable and unparseable cards keeps the good ones and reports the rest', async () => {
+    const pages = pagesFor(3);
+    // page 2: one valid card + one card whose blob href has no owner/repo
+    pages[2] = synthPage([['facebook/react', 'p2-c.js']], { page: 2, totalPages: 3 })
+        .replace('</div>\n<nav', `  <div class="codeResultWrapper__bad">
+    <a data-testid="link-to-search-result" href="/nope/blob/main/x.js">x</a>
+  </div>
+</div>
+<nav`);
+    const env = makeEnv(pages[1], {
+        url: 'https://github.com/search?q=react&type=code&p=1',
+        fetchImpl: stubFetch({
+            'api.github.com': okMeta,
+            'p=2': response({ ok: true, body: pages[2] }),
+            'p=3': response({ ok: true, body: pages[3] }),
+        }),
+    });
+    env.loadScript();
+    await env.drive(env.api.startGroupByRepo(env.api.state.generation));
+    // good result from the partially-bad page is present
+    const order = groupedOrder(env.document);
+    assert(order.some(([r, f]) => r === 'facebook/react' && f === 'p2-c.js'), 'parseable card merged');
+    // the unparseable card is still visible somewhere in the grouped view
+    const unparsed = env.document.getElementById('gbrUnparsed');
+    assert(unparsed && /x\.js/.test(unparsed.innerHTML), 'unparseable card kept visible');
+    const notice = env.document.getElementById('gbrNotice');
+    assert(notice && /could not be parsed/.test(notice.textContent), notice && notice.textContent);
+    // status mentions the partially parsed page, not a plain success
+    const status = env.document.getElementById('loadTextNode').textContent;
+    assert(/partially parsed/.test(status), status);
+});
+
+Deno.test('a page whose cards are all unparseable is reported distinctly, not as request failure', async () => {
+    const pages = pagesFor(3);
+    pages[2] = synthPage([['facebook/react', 'p2-c.js']], { page: 2, totalPages: 3 })
+        .replace(/<a data-testid="link-to-search-result"[^>]*>[^<]*<\/a>/, '<a data-testid="link-to-search-result" href="/nope/blob/main/x.js">x</a>')
+        .replace(/<a data-testid="link-to-search-result"[^>]*>[^<]*<\/a>/, '');
+    const env = makeEnv(pages[1], {
+        url: 'https://github.com/search?q=react&type=code&p=1',
+        fetchImpl: stubFetch({
+            'api.github.com': okMeta,
+            'p=2': response({ ok: true, body: pages[2] }),
+            'p=3': response({ ok: true, body: pages[3] }),
+        }),
+    });
+    env.loadScript();
+    await env.drive(env.api.startGroupByRepo(env.api.state.generation));
+    const status = env.document.getElementById('loadTextNode').textContent;
+    assert(/unparseable/.test(status), status);
+});
+
+// ---------------------------------------------------------------------------
+// Repository-owned URL guarantees (renamed repo)
+// ---------------------------------------------------------------------------
+Deno.test('all project-owned URLs point at the renamed repo (no stale old-name raw URLs)', () => {
+    const src = scriptSource();
+    assert(src.includes(`https://github.com/${CANON}`), 'homepage canonical repo present');
+    assert(src.includes(`https://raw.githubusercontent.com/${CANON}/main/`), 'raw base canonical repo present');
+    // no stale raw URL for the old repo name (allow the @namespace attribution)
+    const staleLines = src.split('\n').filter(line =>
+        line.includes('takomitkm/group-by-repo-on-github') && !line.includes('group-by-repo-gh-userscripts'));
+    for (const line of staleLines) {
+        assert(!/raw\.githubusercontent|github\.com\/takomitkm\//.test(line), `stale project URL: ${line.trim()}`);
+    }
+    assert(!src.includes(OLD_RAW), `no old raw URL remains: ${OLD_RAW}`);
+});
+
+Deno.test('only original-author identity fields (@namespace/@author) may reference foamzou', () => {
+    const src = scriptSource();
+    const lines = src.split('\n').filter(l => l.includes('foamzou'));
+    assert(lines.length >= 2, 'namespace + author retained');
+    for (const line of lines) {
+        assert(/@namespace|@author/.test(line), `unexpected foamzou reference: ${line.trim()}`);
+    }
+    assert(lines.some(l => /@namespace\s+https:\/\/github\.com\/foamzou\/group-by-repo-on-github/.test(l)), 'original @namespace kept');
+});
+
+Deno.test('language icon URLs resolve to the renamed repo raw base', () => {
+    const env = makeEnv(fixture(CURRENT), { fetchImpl: stubFetch({}) });
+    env.loadScript();
+    const url = env.api.getLangIcon('JavaScript');
+    assert(url === `https://raw.githubusercontent.com/${CANON}/main/lang-icon/js.png`, url);
+    assert(!url.includes('takomitkm/group-by-repo-on-github/'), 'no old-name raw URL');
+});
+
+Deno.test('custom update check and Tampermonkey URLs target the renamed repo', () => {
+    const src = scriptSource();
+    const meta = src.match(/\/\/ ==UserScript==([\s\S]*?)\/\/ ==\/UserScript==/);
+    assert(meta, 'userscript metadata block present');
+    const block = meta[1];
+    for (const field of ['@homepageURL', '@supportURL', '@updateURL', '@downloadURL']) {
+        const m = block.match(new RegExp(`^//\\s*${field}\\s+(\\S+)`, 'm'));
+        assert(m, `${field} present`);
+        assert(m[1].includes(CANON), `${field} -> renamed repo: ${m[1]}`);
+        assert(!m[1].includes('group-by-repo-on-github/'), `${field} not old name: ${m[1]}`);
+    }
+    const upd = src.match(/const UPDATE_CHECK_URL = '([^']+)'/);
+    assert(upd && upd[1] === `https://raw.githubusercontent.com/${CANON}/main/index.user.js`, upd && upd[1]);
+    const rawBase = src.match(/const RAW_FILE_BASE = '([^']+)'/);
+    assert(rawBase && rawBase[1] === `https://raw.githubusercontent.com/${CANON}/main/`, rawBase && rawBase[1]);
+});
+
+Deno.test('README install and issue links point at the renamed repo', () => {
+    const readme = Deno.readTextFileSync(new URL('../README.md', import.meta.url));
+    assert(readme.includes(`https://raw.githubusercontent.com/${CANON}/main/index.user.js`), 'install link');
+    assert(readme.includes(`https://github.com/${CANON}/issues`), 'issues link');
+    assert(!readme.includes('takomitkm/group-by-repo-on-github/main/index.user.js'), 'no old install link');
+});
+
+Deno.test('@version and SCRIPT_VERSION stay in sync', () => {
+    const src = scriptSource();
+    const mv = src.match(/^\/\/\s*@version\s+(\S+)/m);
+    const ms = src.match(/const SCRIPT_VERSION = '([^']+)'/);
+    assert(mv && ms, 'both version markers present');
+    assert(mv[1] === ms[1], `@version ${mv[1]} != SCRIPT_VERSION ${ms[1]}`);
 });
 
 // ---------------------------------------------------------------------------
